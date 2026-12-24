@@ -14,6 +14,12 @@ Masz pełną bibliotekę na Steamie i nie wiesz, w co zagrać? Wklej link do swo
 
 Nie musisz się logować ani zakładać konta. Bez linku też możesz losować, wtedy spośród najpopularniejszych gier na Steamie.
 
+## Poprowadź burzę
+
+Wolisz mieć wpływ na wynik? Kliknij „Poprowadź burzę” i odpowiedz na kilka krótkich pytań: z kim grasz, nowość czy powrót, na co masz ochotę. Po każdej odpowiedzi burza wyrzuca gry, które nie pasują, a z reszty wybiera tę dla Ciebie.
+
+W każdej chwili możesz cofnąć odpowiedź, wybrać „Wszystko jedno” albo „Losuj już teraz”.
+
 ## Co można ustawić
 
 - **Stan:** gry nigdy nieuruchomione albo porzucone przed 2. godziną

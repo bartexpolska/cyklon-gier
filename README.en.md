@@ -14,6 +14,12 @@ Got a full Steam library and no idea what to play? Paste a link to your profile,
 
 You don't need to log in or create an account. You can also play without a link, picking from the most popular games on Steam.
 
+## Steer the storm
+
+Want a say in the result? Click “Steer the storm” and answer a few short questions: who you are playing with, something new or a comeback, what you are in the mood for. After each answer the storm throws out the games that don't fit, then picks one for you from the rest.
+
+You can go back at any time, choose “I don't mind” or click “Pick now”.
+
 ## What you can filter
 
 - **Status:** games you have never played or dropped within 2 hours
