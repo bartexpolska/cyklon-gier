@@ -1,6 +1,8 @@
 # Cyklon gier
 
-## [Zagraj: cyklon-gier.vercel.app](https://cyklon-gier.vercel.app)
+**Polski** | [English](README.en.md)
+
+## [Zagraj: cyklon-gier.vercel.app](https://cyklon-gier.vercel.app/?lang=pl)
 
 Masz pełną bibliotekę na Steamie i nie wiesz, w co zagrać? Wklej link do swojego profilu, a burza porwie wszystkie Twoje gry i zostawi tylko jedną.
 
