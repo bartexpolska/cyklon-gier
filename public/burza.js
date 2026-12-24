@@ -1,6 +1,8 @@
 const Burza = (() => {
   const SZ = 0.42;
   const WY = 0.63;
+  const PODGLAD = 24;
+  const OSTRZENIE = 1.6;
   const spokojnie = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const plotnoNieba = document.getElementById("niebo");
   const plotnoKart = document.getElementById("karty");
@@ -10,6 +12,10 @@ const Burza = (() => {
   const kamera = { x: 0, y: 2.6, z: 16, cel: 3.1, myszX: 0, myszY: 0 };
   const stan = { moc: 0, celMocy: 0, blysk: 0, piorun: 0, ziarno: 1, scisk: 0, czas: 0 };
   let karty = [];
+  let poNumerze = [];
+  let pojemnosc = 0;
+  let zajete = 0;
+  let chronione = new Set();
   let losowanie = null;
   let pauza = false;
   let poprzednio = 0;
@@ -92,10 +98,11 @@ const Burza = (() => {
   }`;
 
   const vsKart = `#version 300 es
-  in vec2 p; in vec3 poz; in vec3 obr; in vec4 dane;
+  in vec2 p; in vec3 poz; in vec3 obr; in vec4 dane; in float ostrosc;
   uniform mat4 vp; uniform vec3 oko; uniform vec2 atlas; uniform vec2 pole;
-  out vec2 uv; out vec2 lok; out float hd; out vec3 norm; out float dal; out float jas;
+  out vec2 uv; out vec2 lok; out float hd; out vec3 norm; out float dal; out float jas; out float ost;
   void main(){
+    ost = ostrosc;
     float s = dane.x;
     vec3 v = vec3(p * vec2(${SZ}, ${WY}) * s, 0.);
     float c = cos(obr.z), n = sin(obr.z);
@@ -123,13 +130,14 @@ const Burza = (() => {
 
   const fsKart = `#version 300 es
   precision highp float;
-  in vec2 uv; in vec2 lok; in float hd; in vec3 norm; in float dal; in float jas;
-  uniform sampler2D male, duze; uniform float blysk, moc;
+  in vec2 uv; in vec2 lok; in float hd; in vec3 norm; in float dal; in float jas; in float ost;
+  uniform sampler2D male, duze, podglad; uniform float blysk, moc;
   out vec4 kolor;
   void main(){
     vec2 b = abs(lok - .5) * vec2(${SZ}, ${WY}) - vec2(${SZ}, ${WY}) * .5 + .022;
     if (length(max(b, 0.)) > .022) discard;
-    vec3 c = hd >= 0. ? texture(duze, uv).rgb : texture(male, uv).rgb;
+    vec3 mala = mix(texture(podglad, uv).rgb, texture(male, uv).rgb, ost);
+    vec3 c = hd >= 0. ? texture(duze, uv).rgb : mala;
     float cieplo = max(dot(norm, normalize(vec3(.8, .15, -.25))), 0.);
     float przod = max(dot(norm, normalize(vec3(-.25, .35, 1.))), 0.);
     vec3 sw = vec3(.34,.42,.44) + vec3(.78,.84,.84) * przod + vec3(1.,.66,.36) * cieplo * .9;
@@ -177,6 +185,7 @@ const Burza = (() => {
   let odswiezMipy = false;
   let texMale;
   let texDuze;
+  let texPodglad;
   let petla = false;
 
   function ustawTeksture(jednostka, tex, w, h, poziomy) {
@@ -190,41 +199,49 @@ const Burza = (() => {
     if (af) gk.texParameterf(gk.TEXTURE_2D, af.TEXTURE_MAX_ANISOTROPY_EXT, 4);
   }
 
-  function przygotuj(gry) {
+  function przygotuj(gry, najwiecej = gry.length) {
+    pojemnosc = Math.min(gry.length, najwiecej + 8);
+    zajete = 0;
+    chronione = new Set();
     const maks = Math.min(gk.getParameter(gk.MAX_TEXTURE_SIZE), 8192);
     let wiersze;
     for (const w of [128, 96, 64, 48]) {
       komorka = w;
       kolumny = Math.floor(maks / w);
-      wiersze = Math.ceil(gry.length / kolumny);
+      wiersze = Math.ceil(pojemnosc / kolumny);
       if (wiersze * w * 1.5 <= maks) break;
     }
     const szer = kolumny * komorka;
     const wys = Math.max(wiersze, 1) * komorka * 1.5;
     gk.deleteTexture(texMale);
     gk.deleteTexture(texDuze);
+    gk.deleteTexture(texPodglad);
+    texPodglad = gk.createTexture();
     texMale = gk.createTexture();
     texDuze = gk.createTexture();
     ustawTeksture(0, texMale, szer, wys, 4);
     ustawTeksture(1, texDuze, 2048, 1536, 6);
+    ustawTeksture(2, texPodglad, kolumny * PODGLAD, Math.max(wiersze, 1) * PODGLAD * 1.5, 1);
     gk.uniform1i(talia.u.male, 0);
     gk.uniform1i(talia.u.duze, 1);
+    gk.uniform1i(talia.u.podglad, 2);
     gk.uniform2f(talia.u.pole, komorka / szer, komorka * 1.5 / wys);
-    bufor = new Float32Array(gry.length * 10);
+    bufor = new Float32Array(pojemnosc * 11);
     gk.bindBuffer(gk.ARRAY_BUFFER, buforKart);
     gk.bufferData(gk.ARRAY_BUFFER, bufor.byteLength, gk.DYNAMIC_DRAW);
-    [["poz", 3, 0], ["obr", 3, 12], ["dane", 4, 24]].forEach(([nazwa, ile, od]) => {
+    [["poz", 3, 0], ["obr", 3, 12], ["dane", 4, 24], ["ostrosc", 1, 40]].forEach(([nazwa, ile, od]) => {
       const a = gk.getAttribLocation(talia.pr, nazwa);
       gk.enableVertexAttribArray(a);
-      gk.vertexAttribPointer(a, ile, gk.FLOAT, false, 40, od);
+      gk.vertexAttribPointer(a, ile, gk.FLOAT, false, 44, od);
       gk.vertexAttribDivisor(a, 1);
     });
     karty = gry.map((gra, i) => ({
-      gra, nr: i, gotowa: false, wPuli: true, p: 0, h: Math.random(), celH: 0.5,
+      gra, pole: -1, gotowa: false, pelna: false, ostrosc: 0, wPuli: true, p: 0, h: Math.random(), celH: 0.5,
       kat: Math.random() * 6.283, tempo: 0.8 + Math.random() * 0.4,
       rozrzut: (Math.random() - 0.35) * 1.1, przechyl: (Math.random() - 0.5) * 0.7,
       faza: Math.random() * 6.283, odrzut: null, final: 0, hd: -1,
     }));
+    poNumerze = karty.slice();
     for (let i = karty.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       [karty[i], karty[j]] = [karty[j], karty[i]];
@@ -235,11 +252,34 @@ const Burza = (() => {
     petla = true;
   }
 
+  function wolnePole() {
+    if (zajete < pojemnosc) return zajete++;
+    const oddaje = karty.find((k) => k.gotowa && !k.wPuli && !chronione.has(k)) ?? karty.find((k) => k.gotowa && !chronione.has(k));
+    const { pole } = oddaje;
+    Object.assign(oddaje, { pole: -1, gotowa: false, pelna: false, ostrosc: 0, p: 0 });
+    return pole;
+  }
+
+  function wstaw(k, jednostka, tex, szer, obraz) {
+    if (k.pole < 0) k.pole = wolnePole();
+    gk.activeTexture(gk.TEXTURE0 + jednostka);
+    gk.bindTexture(gk.TEXTURE_2D, tex);
+    gk.texSubImage2D(gk.TEXTURE_2D, 0, (k.pole % kolumny) * szer, Math.floor(k.pole / kolumny) * szer * 1.5, gk.RGBA, gk.UNSIGNED_BYTE, obraz);
+  }
+
+  function wgrajPodglad(nr, obraz) {
+    const k = poNumerze[nr];
+    if (k.gotowa) return;
+    wstaw(k, 2, texPodglad, PODGLAD, obraz);
+    k.gotowa = true;
+  }
+
   function wgraj(nr, obraz) {
-    gk.activeTexture(gk.TEXTURE0);
-    gk.bindTexture(gk.TEXTURE_2D, texMale);
-    gk.texSubImage2D(gk.TEXTURE_2D, 0, (nr % kolumny) * komorka, Math.floor(nr / kolumny) * komorka * 1.5, gk.RGBA, gk.UNSIGNED_BYTE, obraz);
-    karty.find((k) => k.nr === nr).gotowa = true;
+    const k = poNumerze[nr];
+    wstaw(k, 0, texMale, komorka, obraz);
+    if (!k.gotowa) k.ostrosc = 1;
+    k.gotowa = true;
+    k.pelna = true;
     odswiezMipy = true;
   }
 
@@ -257,7 +297,7 @@ const Burza = (() => {
       if (k.wPuli) pula.push(k);
     }
     pula.forEach((k, i) => { k.celH = Math.pow((i + 0.5) / pula.length, 0.62); });
-    stan.skala = Math.min(2.3, Math.max(1, Math.pow(850 / Math.max(pula.length, 1), 0.36)));
+    stan.skala = Math.min(2.3, Math.max(1, Math.pow(850 / Math.max(Math.min(pula.length, pojemnosc), 1), 0.36)));
     return pula.length;
   }
 
@@ -299,6 +339,7 @@ const Burza = (() => {
     const karta = wybrane.find((k) => k.gra.id === zwyciezca.id);
     const reszta = wybrane.filter((k) => k !== karta).sort(() => Math.random() - 0.5);
     const finalisci = [karta, ...reszta.slice(0, 7)];
+    chronione = new Set(finalisci);
     return {
       finalisci: finalisci.map((k) => k.gra),
       start() {
@@ -432,6 +473,7 @@ const Burza = (() => {
       k.p += (celP - k.p) * (1 - Math.exp(-dt * (celP ? 2.4 : 5)));
       k.h += (k.celH - k.h) * (1 - Math.exp(-dt * 1.6));
       k.kat += dt * ruch * k.tempo * (0.16 + 0.34 * (1 - k.h)) * (1 + stan.moc * 6.5);
+      if (k.pelna && k.ostrosc < 1) k.ostrosc = Math.min(1, k.ostrosc + dt / OSTRZENIE);
       if (k.p < 0.01) continue;
       let x, y, z, rx, ry, rz, s = k.p * stan.skala, jas = 0;
       if (k.odrzut) {
@@ -468,7 +510,7 @@ const Burza = (() => {
         }
         k.x = x; k.y = y; k.z = z;
       }
-      bufor.set([x, y, z, rx, ry, rz, s, k.nr, k.hd, jas], n * 10);
+      bufor.set([x, y, z, rx, ry, rz, s, k.pole, k.hd, jas, plynnie(0, 1, k.ostrosc)], n * 11);
       n++;
     }
 
@@ -484,7 +526,7 @@ const Burza = (() => {
     gk.uniform3fv(talia.u.oko, oko);
     gk.uniform1f(talia.u.blysk, stan.blysk);
     gk.uniform1f(talia.u.moc, stan.moc);
-    gk.bufferSubData(gk.ARRAY_BUFFER, 0, bufor, 0, n * 10);
+    gk.bufferSubData(gk.ARRAY_BUFFER, 0, bufor, 0, n * 11);
     gk.drawArraysInstanced(gk.TRIANGLE_STRIP, 0, 4, n);
   }
 
@@ -496,9 +538,11 @@ const Burza = (() => {
   rozmiar();
 
   return {
-    przygotuj, rozwiej, wgraj, wgrajDuza, duzaGotowa, ustawPule, losuj, zakoncz, wznow, spokojnie,
+    przygotuj, rozwiej, wgraj, wgrajPodglad, wgrajDuza, duzaGotowa, ustawPule, losuj, zakoncz, wznow, spokojnie,
     zatrzymaj() { pauza = true; Dzwiek.sila(0); },
-    czyGotowa: (nr) => karty.find((k) => k.nr === nr).gotowa,
+    czyGotowa: (nr) => poNumerze[nr].gotowa,
+    czyPelna: (nr) => poNumerze[nr].pelna,
+    podglad: PODGLAD,
     get komorka() { return komorka; },
   };
 })();

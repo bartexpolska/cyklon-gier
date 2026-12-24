@@ -8,25 +8,26 @@ const pamiec = {
 };
 
 const PACZKA = 100;
+const NAJWIECEJ_OPISOW = 8000;
 const NA_START = 120;
-const NAJWIECEJ_OKLADEK = innerWidth < 760 || navigator.connection?.saveData ? 250 : Infinity;
+const NAJWIECEJ_OKLADEK = navigator.connection?.saveData ? 150 : innerWidth < 760 ? 400 : 1200;
 const STARE_OBRAZY = "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps";
 const ROK = 365 * 86400;
 const teraz = Date.now() / 1000;
-const kiedy = new Intl.DateTimeFormat("pl-PL", { month: "long", year: "numeric" });
+const kiedy = new Intl.DateTimeFormat(T.region, { month: "long", year: "numeric" });
 
 const STANY = {
-  wszystkie: ["wszystkie", () => true],
-  nowe: ["nigdy nieuruchomione", (g) => g.minuty === 0],
-  napoczete: ["porzucone przed 2. godziną", (g) => g.minuty > 0 && g.minuty < 120],
-  dawne: ["niegrane od roku", (g) => g.minuty > 0 && g.ostatnio > ROK && teraz - g.ostatnio > ROK],
+  wszystkie: [T.wszystkie, () => true],
+  nowe: [T.nowe, (g) => g.minuty === 0],
+  napoczete: [T.napoczete, (g) => g.minuty > 0 && g.minuty < 120],
+  dawne: [T.dawne, (g) => g.minuty > 0 && g.ostatnio > ROK && teraz - g.ostatnio > ROK],
 };
 const TRYBY = {
-  dowolny: ["dowolny", () => true],
-  solo: ["dla jednej osoby", (g) => g.solo],
-  razem: ["ze znajomymi", (g) => g.razem],
+  dowolny: [T.dowolny, () => true],
+  solo: [T.solo, (g) => g.solo],
+  razem: [T.razem, (g) => g.razem],
 };
-const OCENY = { 0: "dowolne", 70: "od 70%", 80: "od 80%", 90: "od 90%", 95: "od 95%" };
+const OCENY = [0, 70, 80, 90, 95].map((o) => [o, o ? T.ocenaOd(o) : T.dowolne]);
 
 let gry = [];
 let pula = [];
@@ -35,12 +36,11 @@ let partia = 0;
 let ukryte = new Set(pamiec.czytaj("ukryte", []));
 let historia = [];
 let biezaca = null;
-
-function liczebnik(n, jedna, kilka, wiele) {
-  const d = n % 10, s = n % 100;
-  if (n === 1) return jedna;
-  return d >= 2 && d <= 4 && (s < 12 || s > 14) ? kilka : wiele;
-}
+let kolejka = [];
+let pracownicy = 0;
+let poOkladce = () => {};
+let przerwijStart = () => {};
+const pobierane = new Set();
 
 function losowaLiczba(n) {
   const granica = Math.floor(2 ** 32 / n) * n;
@@ -76,6 +76,24 @@ async function pobierzObraz(adres, opcje) {
   return createImageBitmap(await odp.blob(), opcje);
 }
 
+function pomniejsz(obraz, szer) {
+  const c = document.createElement("canvas");
+  c.width = szer;
+  c.height = szer * 1.5;
+  c.getContext("2d").drawImage(obraz, 0, 0, c.width, c.height);
+  return c;
+}
+
+async function podglad(gra) {
+  const obraz = await pobierzObraz(gra.obrazy.maly);
+  const c = document.createElement("canvas");
+  c.width = Burza.podglad;
+  c.height = Burza.podglad * 1.5;
+  const wycinek = obraz.height / 1.5;
+  c.getContext("2d").drawImage(obraz, (obraz.width - wycinek) / 2, 0, wycinek, obraz.height, 0, 0, c.width, c.height);
+  return c;
+}
+
 async function okladka(gra, szer) {
   try {
     return await pobierzObraz(gra.obrazy.okladka, { resizeWidth: szer, resizeHeight: szer * 1.5, resizeQuality: "high" });
@@ -91,23 +109,23 @@ async function pobierzJson(adres, opcje) {
   try {
     odp = await fetch(adres, opcje);
   } catch {
-    throw { blad: "Brak połączenia z internetem." };
+    throw { blad: "brak_sieci" };
   }
-  const tresc = await odp.json().catch(() => ({ blad: "Serwer nie odpowiada. Spróbuj za chwilę." }));
-  if (!odp.ok) throw tresc;
+  const tresc = await odp.json().catch(() => ({}));
+  if (!odp.ok) throw { blad: odp.status === 429 ? "limit" : "serwer", ...tresc };
   return tresc;
 }
 
 async function dodajOpisy(lista, naPostep) {
   const paczki = [];
-  for (let i = 0; i < lista.length; i += PACZKA) paczki.push(lista.slice(i, i + PACZKA));
+  for (let i = 0; i < Math.min(lista.length, NAJWIECEJ_OPISOW); i += PACZKA) paczki.push(lista.slice(i, i + PACZKA));
   const opisy = new Map();
   let nastepna = 0;
   let gotowe = 0;
   await Promise.all(Array.from({ length: 4 }, async () => {
     while (nastepna < paczki.length) {
       const paczka = paczki[nastepna++];
-      const wynik = await pobierzJson(`api/opisy?ids=${paczka.map((g) => g.id).join(",")}`).catch(() => []);
+      const wynik = await pobierzJson(`api/opisy?jezyk=${JEZYK}&ids=${paczka.map((g) => g.id).join(",")}`).catch(() => []);
       wynik.forEach((o) => opisy.set(o.id, o));
       gotowe += paczka.length;
       naPostep(gotowe);
@@ -118,7 +136,8 @@ async function dodajOpisy(lista, naPostep) {
     return {
       minuty: 0, ostatnio: 0, typ: 0, ocena: 0, tagi: [], solo: false, razem: false,
       ...g, ...opis,
-      nazwa: opis?.nazwa || g.nazwa || `Gra ${g.id}`,
+      nazwa: opis?.nazwa || g.nazwa || `${T.gra} ${g.id}`,
+      maOkladke: Boolean(opis?.obrazy.okladka),
       obrazy: opis?.obrazy.okladka ? opis.obrazy : {
         okladka: `${STARE_OBRAZY}/${g.id}/library_600x900.jpg`,
         tlo: `${STARE_OBRAZY}/${g.id}/library_hero.jpg`,
@@ -129,28 +148,51 @@ async function dodajOpisy(lista, naPostep) {
   }).filter((g) => g.typ === 0);
 }
 
-async function wczytajOkladki(moja) {
-  const lista = gry;
+async function pobierajOkladki() {
+  pracownicy++;
+  while (kolejka.length) {
+    const g = kolejka.shift();
+    const moja = partia;
+    const nowa = !Burza.czyGotowa(g.nr);
+    pobierane.add(g);
+    const maly = nowa && g.obrazy.maly ? await podglad(g).catch(() => null) : null;
+    const obraz = maly ?? await okladka(g, Burza.komorka);
+    if (moja !== partia) continue;
+    pobierane.delete(g);
+    if (maly) {
+      Burza.wgrajPodglad(g.nr, maly);
+      kolejka.push(g);
+    } else Burza.wgraj(g.nr, obraz);
+    if (nowa) poOkladce();
+  }
+  pracownicy--;
+}
+
+function ustawKolejke(lista) {
+  const brakuje = lista.filter((g) => !Burza.czyGotowa(g.nr) && !pobierane.has(g));
+  const miejsce = NAJWIECEJ_OKLADEK - (lista.length - brakuje.length);
+  const nieostre = lista.filter((g) => Burza.czyGotowa(g.nr) && !Burza.czyPelna(g.nr) && !pobierane.has(g));
+  kolejka = [
+    ...brakuje.sort((a, b) => b.maOkladke - a.maOkladke || a.los - b.los).slice(0, Math.max(0, miejsce)),
+    ...nieostre,
+  ];
+  while (pracownicy < Math.min(12, pobierane.size + kolejka.length) && kolejka.length) pobierajOkladki();
+}
+
+function wczytajOkladki() {
+  const lista = gry.filter(pasuje);
   const potrzebne = Math.min(NA_START, lista.length);
-  let nastepna = 0;
   let gotowe = 0;
-  let wystarczy;
-  const start = new Promise((r) => { wystarczy = r; });
-  const pracownik = async () => {
-    while (nastepna < lista.length && moja === partia) {
-      const nr = nastepna++;
-      const obraz = nr < NAJWIECEJ_OKLADEK ? await okladka(lista[nr], Burza.komorka) : narysujZastepcza(lista[nr], Burza.komorka);
-      if (moja !== partia) break;
-      Burza.wgraj(nr, obraz);
+  return new Promise((wystarczy) => {
+    przerwijStart = wystarczy;
+    poOkladce = () => {
       gotowe++;
-      if (document.body.dataset.stan === "ladowanie") pokazIle(gotowe, `z ${lista.length} gier wciągnęła już burza`);
+      if (document.body.dataset.stan === "ladowanie") pokazIle(gotowe, T.wciagnela(lista.length));
       if (gotowe === potrzebne) wystarczy();
-      if (nr >= NAJWIECEJ_OKLADEK && nr % 20 === 0) await czekaj(0);
-    }
-    wystarczy();
-  };
-  for (let i = 0; i < 12; i++) pracownik();
-  await start;
+    };
+    ustawKolejke(lista);
+    if (!potrzebne) wystarczy();
+  });
 }
 
 function pokazIle(liczba, opis) {
@@ -169,11 +211,11 @@ function przygotujFiltry() {
     .map(([k, tekst, ile]) => [k, `${tekst} (${ile})`]);
   const tagi = new Map();
   gry.forEach((g) => g.tagi.forEach((t) => tagi.set(t, (tagi.get(t) ?? 0) + 1)));
-  const czeste = [...tagi].sort((a, b) => b[1] - a[1]).slice(0, 40).sort((a, b) => a[0].localeCompare(b[0], "pl"));
+  const czeste = [...tagi].sort((a, b) => b[1] - a[1]).slice(0, 40).sort((a, b) => a[0].localeCompare(b[0], JEZYK));
   wypelnij("f-stan", zliczone(STANY));
   wypelnij("f-tryb", zliczone(TRYBY));
-  wypelnij("f-tag", [["", "dowolny"], ...czeste.map(([t, ile]) => [t, `${t} (${ile})`])]);
-  wypelnij("f-ocena", Object.entries(OCENY));
+  wypelnij("f-tag", [["", T.dowolny], ...czeste.map(([t, ile]) => [t, `${t} (${ile})`])]);
+  wypelnij("f-ocena", OCENY);
 }
 
 function pasuje(g) {
@@ -189,16 +231,16 @@ function pasuje(g) {
 function odswiezPule() {
   pula = gry.filter(pasuje);
   Burza.ustawPule(pasuje);
+  ustawKolejke(pula);
   const n = pula.length;
-  if (!n) pokazIle(0, "gier pasuje do tych filtrów. Poluzuj któryś z nich.");
-  else if (profil) pokazIle(n, `${liczebnik(n, "gra krąży", "gry krążą", "gier krąży")} w cyklonie`);
-  else pokazIle(n, `${liczebnik(n, "popularna gra krąży", "popularne gry krążą", "popularnych gier krąży")} teraz w cyklonie`);
+  if (!n) pokazIle(0, T.pustaPula);
+  else pokazIle(n, profil ? T.krazy(n) : T.krazyPopularne(n));
   const zajete = !n || document.body.dataset.stan === "ladowanie";
   $("losuj").disabled = zajete;
   $("popularne").disabled = zajete;
   const pominiete = gry.filter((g) => ukryte.has(g.id)).length;
   $("przywroc").hidden = !pominiete;
-  $("przywroc").textContent = `Przywróć ${pominiete} ${liczebnik(pominiete, "pominiętą grę", "pominięte gry", "pominiętych gier")}`;
+  $("przywroc").textContent = T.przywroc(pominiete);
 }
 
 function pokazHistorie() {
@@ -206,7 +248,7 @@ function pokazHistorie() {
     const b = document.createElement("button");
     b.type = "button";
     b.title = g.nazwa;
-    b.setAttribute("aria-label", `Pokaż ponownie: ${g.nazwa}`);
+    b.setAttribute("aria-label", `${T.pokazPonownie}: ${g.nazwa}`);
     const i = new Image();
     i.onerror = () => { b.textContent = g.nazwa.slice(0, 2); };
     i.alt = "";
@@ -218,9 +260,9 @@ function pokazHistorie() {
 }
 
 function czasGry(minuty) {
-  if (!minuty) return "jeszcze nic";
+  if (!minuty) return T.jeszczeNic;
   if (minuty < 60) return `${minuty} min`;
-  return `${Math.round(minuty / 60).toLocaleString("pl-PL")} godz.`;
+  return `${Math.round(minuty / 60).toLocaleString(T.region)} ${T.godz}`;
 }
 
 function pokazTlo(g) {
@@ -255,9 +297,9 @@ function pokazWynik(g) {
   $("w-okladka").replaceChildren(i);
 
   const fakty = [];
-  if (profil) fakty.push(["Czas w grze", czasGry(g.minuty)]);
-  if (g.minuty && g.ostatnio > ROK) fakty.push(["Ostatnio grana", kiedy.format(g.ostatnio * 1000)]);
-  if (g.ocena) fakty.push(["Pozytywne oceny", `${g.ocena}%`]);
+  if (profil) fakty.push([T.czasWGrze, czasGry(g.minuty)]);
+  if (g.minuty && g.ostatnio > ROK) fakty.push([T.ostatnioGrana, kiedy.format(g.ostatnio * 1000)]);
+  if (g.ocena) fakty.push([T.pozytywne, `${g.ocena}%`]);
   $("w-fakty").replaceChildren(...fakty.map(([nazwa, wartosc]) => {
     const d = document.createElement("div");
     const dt = document.createElement("dt");
@@ -267,7 +309,7 @@ function pokazWynik(g) {
     d.append(dt, dd);
     return d;
   }));
-  $("w-graj").textContent = profil ? "Zagraj w Steam" : "Zobacz w Steam";
+  $("w-graj").textContent = profil ? T.zagraj : T.zobacz;
   $("w-graj").href = profil ? `steam://run/${g.id}` : `steam://store/${g.id}`;
   $("w-sklep").href = `https://store.steampowered.com/app/${g.id}`;
   $("wynik").hidden = true;
@@ -294,13 +336,14 @@ async function losuj() {
   if (!Burza.spokojnie) {
     Dzwiek.przygotuj();
     const przebieg = Burza.losuj(pula, gra, (n) => { $("licznik").textContent = n; });
-    przebieg.finalisci.forEach((g) => {
-      const nr = gry.indexOf(g);
-      if (!Burza.czyGotowa(nr)) Burza.wgraj(nr, narysujZastepcza(g, Burza.komorka));
-    });
+    const dociagane = przebieg.finalisci.filter((g) => !Burza.czyGotowa(g.nr));
+    dociagane.forEach((g) => Burza.wgraj(g.nr, narysujZastepcza(g, Burza.komorka)));
+    const moja = partia;
     const koniec = przebieg.start();
     przebieg.finalisci.forEach(async (g, i) => {
       const obraz = await okladka(g, 512);
+      if (moja !== partia) return;
+      if (dociagane.includes(g) && Burza.czyGotowa(g.nr)) Burza.wgraj(g.nr, pomniejsz(obraz, Burza.komorka));
       if (document.body.dataset.stan !== "losowanie") return;
       Burza.wgrajDuza(i, obraz);
       Burza.duzaGotowa(i);
@@ -321,7 +364,10 @@ async function pokazBiblioteke(lista, nowyProfil) {
     await czekaj(1300);
   }
   const moja = ++partia;
-  gry = lista;
+  przerwijStart();
+  pobierane.clear();
+  kolejka = [];
+  gry = lista.map((g, nr) => ({ ...g, nr, los: Math.random() }));
   profil = nowyProfil;
   historia = [];
   pokazHistorie();
@@ -330,9 +376,9 @@ async function pokazBiblioteke(lista, nowyProfil) {
   $("nick").textContent = profil?.nick ?? "";
   $("losuj").disabled = true;
   $("popularne").disabled = true;
-  Burza.przygotuj(gry);
+  Burza.przygotuj(gry, NAJWIECEJ_OKLADEK);
   if (profil) przygotujFiltry();
-  await wczytajOkladki(moja);
+  await wczytajOkladki();
   if (moja !== partia) return;
   document.body.dataset.stan = "gotowe";
   odswiezPule();
@@ -344,7 +390,7 @@ async function pokazPopularne() {
     const lista = await dodajOpisy(numery.map((id) => ({ id })), () => {});
     if (!$("wciagnij").disabled) await pokazBiblioteke(lista, null);
   } catch {
-    if (!gry.length) pokazIle("", "Burza czeka na Twoje gry");
+    if (!gry.length) pokazIle("", T.czeka);
   }
 }
 
@@ -353,25 +399,25 @@ async function porwij(link) {
   $("komunikat").textContent = "";
   $("prywatny").hidden = true;
   $("wciagnij").disabled = true;
-  $("wciagnij").textContent = "Szukam gier";
+  $("wciagnij").textContent = T.szukam;
   try {
     const dane = await pobierzJson("api/profil", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ link }),
     });
-    if (!dane.gry.length) throw { blad: "Ten profil nie ma żadnych gier." };
-    const lista = await dodajOpisy(dane.gry, (n) => { $("wciagnij").textContent = `${n} z ${dane.gry.length} gier`; });
+    if (!dane.gry.length) throw { blad: "bez_gier" };
+    const lista = await dodajOpisy(dane.gry, (n) => { $("wciagnij").textContent = T.postep(n, dane.gry.length); });
     pamiec.zapisz("profil", dane.steamid);
     history.replaceState(null, "", `#${dane.steamid}`);
     await pokazBiblioteke(lista, { nick: dane.nick });
   } catch (e) {
-    $("komunikat").textContent = e.blad ?? "Coś poszło nie tak. Spróbuj jeszcze raz.";
+    $("komunikat").textContent = T.bledy[e.blad] ?? T.bledy.inny;
     $("prywatny").hidden = !e.prywatny;
     if (!gry.length) pokazPopularnePoBledzie();
   } finally {
     $("wciagnij").disabled = false;
-    $("wciagnij").textContent = "Porwij bibliotekę";
+    $("wciagnij").textContent = T.porwij;
   }
 }
 
@@ -380,7 +426,7 @@ function pokazPopularnePoBledzie() {
 }
 
 function pokazDzwiek() {
-  $("dzwiek").textContent = Dzwiek.wlaczony ? "Dźwięk włączony" : "Dźwięk wyłączony";
+  $("dzwiek").textContent = Dzwiek.wlaczony ? T.dzwiekTak : T.dzwiekNie;
   $("dzwiek").setAttribute("aria-pressed", Dzwiek.wlaczony);
 }
 

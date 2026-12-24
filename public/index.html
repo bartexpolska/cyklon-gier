@@ -15,37 +15,38 @@
 <canvas id="karty" aria-hidden="true"></canvas>
 
 <header>
-  <h1>Cyklon gier</h1>
-  <div id="historia" aria-label="Ostatnio wylosowane"></div>
-  <div id="profil"><span id="nick"></span><button id="zmien" class="cichy" type="button">Zmień profil</button></div>
+  <h1 data-t="tytul">Cyklon gier</h1>
+  <div id="historia" aria-label="Ostatnio wylosowane" data-t-aria-label="historia"></div>
+  <div id="profil"><span id="nick"></span><button id="zmien" class="cichy" type="button" data-t="zmien">Zmień profil</button></div>
   <button id="dzwiek" class="cichy" type="button" aria-pressed="true">Dźwięk włączony</button>
+  <button id="jezyk" class="cichy" type="button">EN</button>
 </header>
 
 <main id="start">
-  <p id="ile"><strong id="liczba"></strong> <span id="opis">Zbieram chmury</span></p>
+  <p id="ile"><strong id="liczba"></strong> <span id="opis" data-t="zbieram">Zbieram chmury</span></p>
   <form id="wejscie">
-    <label for="link">Wklej link do profilu Steam, a burza porwie Twoje gry</label>
+    <label for="link" data-t="wklej">Wklej link do profilu Steam, a burza porwie Twoje gry</label>
     <div class="rzad">
-      <input id="link" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="steamcommunity.com/id/nazwa">
-      <button id="wciagnij" type="submit">Porwij bibliotekę</button>
+      <input id="link" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="steamcommunity.com/id/nazwa" data-t-placeholder="przyklad">
+      <button id="wciagnij" type="submit" data-t="porwij">Porwij bibliotekę</button>
     </div>
     <p id="komunikat" role="alert"></p>
-    <p id="prywatny" hidden>Otwórz <a href="https://steamcommunity.com/my/edit/settings" target="_blank" rel="noopener">ustawienia prywatności Steam</a>, ustaw „Szczegóły gry” na „Publiczne” i spróbuj ponownie.</p>
+    <p id="prywatny" hidden><span data-t="prywatnyPrzed">Otwórz</span> <a href="https://steamcommunity.com/my/edit/settings" target="_blank" rel="noopener" data-t="prywatnyLink">ustawienia prywatności Steam</a><span data-t="prywatnyPo">, ustaw „Szczegóły gry” na „Publiczne” i spróbuj ponownie.</span></p>
   </form>
-  <button id="popularne" class="cichy" type="button" disabled>Albo wylosuj coś z popularnych</button>
-  <button id="losuj" type="button" disabled>Losuj grę</button>
+  <button id="popularne" class="cichy" type="button" disabled data-t="popularne">Albo wylosuj coś z popularnych</button>
+  <button id="losuj" type="button" disabled data-t="losuj">Losuj grę</button>
   <form id="filtry">
-    <label>Stan <select id="f-stan"></select></label>
-    <label>Rodzaj <select id="f-tag"></select></label>
-    <label>Tryb <select id="f-tryb"></select></label>
-    <label>Oceny graczy <select id="f-ocena"></select></label>
+    <label><span data-t="fStan">Stan</span> <select id="f-stan"></select></label>
+    <label><span data-t="fRodzaj">Rodzaj</span> <select id="f-tag"></select></label>
+    <label><span data-t="fTryb">Tryb</span> <select id="f-tryb"></select></label>
+    <label><span data-t="fOcena">Oceny graczy</span> <select id="f-ocena"></select></label>
   </form>
   <button id="przywroc" class="cichy" type="button" hidden></button>
-  <p id="stopka">Strona fanowska, niezwiązana z Valve. Listy gier nie są nigdzie zapisywane.</p>
+  <p id="stopka" data-t="stopka">Strona fanowska, niezwiązana z Valve. Listy gier nie są nigdzie zapisywane.</p>
 </main>
 
 <div id="licznik" aria-hidden="true"></div>
-<p id="pomin">Kliknij, żeby pominąć</p>
+<p id="pomin" data-t="pomin">Kliknij, żeby pominąć</p>
 <div id="blysk"></div>
 
 <section id="wynik" hidden aria-live="polite">
@@ -59,17 +60,18 @@
       <dl id="w-fakty"></dl>
       <div id="w-akcje">
         <a id="w-graj" class="glowny"></a>
-        <button id="w-dalej" type="button">Losuj jeszcze raz</button>
+        <button id="w-dalej" type="button" data-t="jeszczeRaz">Losuj jeszcze raz</button>
       </div>
       <div id="w-drobne">
-        <a id="w-sklep" target="_blank" rel="noopener">Strona w sklepie</a>
-        <button id="w-ukryj" type="button">Nie losuj jej więcej</button>
-        <button id="w-wroc" type="button">Wróć do burzy</button>
+        <a id="w-sklep" target="_blank" rel="noopener" data-t="sklep">Strona w sklepie</a>
+        <button id="w-ukryj" type="button" data-t="ukryj">Nie losuj jej więcej</button>
+        <button id="w-wroc" type="button" data-t="wroc">Wróć do burzy</button>
       </div>
     </div>
   </div>
 </section>
 
+<script src="teksty.js"></script>
 <script src="burza.js"></script>
 <script src="dzwiek.js"></script>
 <script src="losowanie.js"></script>

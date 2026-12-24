@@ -245,7 +245,7 @@ option { background: #17272d; color: var(--tekst); }
 @media (max-width: 760px) {
   header { gap: 12px; padding-block: 12px; }
   #historia button:nth-child(n+4) { display: none; }
-  #losuj { min-height: 68px; }
+  #losuj { min-height: 68px; padding-inline: 20px; font-size: min(30px, 7.2vw); white-space: nowrap; }
   #start { gap: 12px; }
   #filtry { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; gap: 6px 18px; }
   #filtry label { display: block; font-size: 14px; }
