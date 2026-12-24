@@ -1,48 +1,30 @@
 # Cyklon gier
 
-Wklejasz link do profilu Steam, burza porywa całą bibliotekę i losuje, w co dziś zagrasz.
+Masz pełną bibliotekę na Steamie i nie wiesz, w co zagrać? Wklej link do swojego profilu, a burza porwie wszystkie Twoje gry i zostawi tylko jedną.
 
-## Jak działa
+## Jak losować
 
-| Plik | Zadanie |
-| --- | --- |
-| `public/` | strona: burza w WebGL, dźwięk, losowanie i filtry |
-| `api/profil.py` | zamienia link do profilu na listę gier (wymaga klucza Steam) |
-| `api/opisy.py` | dokłada okładki, oceny, tagi i tryby gry |
-| `api/popularne.py` | gry na ekran startowy |
-| `lokalnie.py` | uruchamia całość na własnym komputerze |
+1. Skopiuj link do swojego profilu Steam, na przykład `steamcommunity.com/id/nazwa`.
+2. Wklej go na stronie i kliknij „Porwij bibliotekę”.
+3. Kliknij „Losuj grę” i patrz, jak burza wyrzuca kolejne tytuły, aż zostanie zwycięzca.
 
-Projekt używa tylko biblioteki standardowej Pythona (3.12 lub nowszy).
+Nie musisz się logować ani zakładać konta. Bez linku też możesz losować, wtedy spośród najpopularniejszych gier na Steamie.
 
-## Własna kopia w internecie
+## Co można ustawić
 
-1. Wygeneruj klucz na [steamcommunity.com/dev/apikey](https://steamcommunity.com/dev/apikey).
-2. Wrzuć zawartość tego folderu do repozytorium na GitHubie.
-3. Na [vercel.com/new](https://vercel.com/new) zaimportuj repozytorium.
-4. Przed wdrożeniem dodaj zmienną środowiskową `STEAM_KLUCZ` z kluczem jako wartością.
-5. Kliknij Deploy.
+- **Stan:** gry nigdy nieuruchomione, porzucone przed 2. godziną albo niegrane od roku
+- **Rodzaj:** na przykład akcja, budowanie czy bogata fabuła
+- **Tryb:** dla jednej osoby albo ze znajomymi
+- **Oceny graczy:** od 70% do 95% pozytywnych
 
-Klucza nie wpisuj do żadnego pliku. Ma istnieć tylko w ustawieniach Vercela. Gdyby wyciekł, unieważnisz go na tej samej stronie, na której powstał.
+Gry, których nie chcesz już widzieć, wyrzucisz z puli przyciskiem „Nie losuj jej więcej”.
 
-## Zapora (zalecana, darmowa)
+## Strona nie widzi moich gier
 
-`api/profil.py` przepuszcza 10 prób na minutę z jednego adresu. Limit dla całego API ustawia się w panelu Vercela:
+Lista gier musi być publiczna. W [ustawieniach prywatności Steam](https://steamcommunity.com/my/edit/settings) ustaw „Szczegóły gry” na „Publiczne” i spróbuj ponownie. Gry pożyczone z Rodziny Steam nie biorą udziału w losowaniu.
 
-1. Otwórz projekt, potem Firewall → Configure → New Rule.
-2. Warunek: Request Path, zaczyna się od `/api/`.
-3. Akcja: Rate Limit, Fixed Window, 60 sekund, 100 zapytań, klucz IP.
-4. Zapisz regułę i kliknij Publish.
+## Prywatność
 
-## Na własnym komputerze
-
-```
-py lokalnie.py
-```
-
-Program zapyta o klucz. Potem otwórz http://localhost:8780.
-
-## Dlaczego profil jest pusty
-
-Steam pokazuje listę gier tylko wtedy, gdy w [ustawieniach prywatności](https://steamcommunity.com/my/edit/settings) „Szczegóły gry” są publiczne. Gry z Rodziny Steam nie należą do profilu, więc nie biorą udziału w losowaniu.
+Strona nie prosi o hasło i nigdzie nie zapisuje list gier. Ostatnio użyty profil pamięta tylko Twoja przeglądarka.
 
 Strona fanowska, niezwiązana z Valve.
