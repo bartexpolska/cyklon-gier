@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cyklon gier</title>
+<meta name="description" content="Wklej link do profilu Steam, a burza wylosuje, w co dziś zagrasz.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@50..150,400..900&family=Instrument+Sans:wght@400..700&display=swap">
+<link rel="stylesheet" href="styl.css">
+</head>
+<body data-stan="ladowanie" data-tryb="popularne">
+<canvas id="niebo" aria-hidden="true"></canvas>
+<canvas id="karty" aria-hidden="true"></canvas>
+
+<header>
+  <h1>Cyklon gier</h1>
+  <div id="historia" aria-label="Ostatnio wylosowane"></div>
+  <div id="profil"><span id="nick"></span><button id="zmien" class="cichy" type="button">Zmień profil</button></div>
+  <button id="dzwiek" class="cichy" type="button" aria-pressed="true">Dźwięk włączony</button>
+</header>
+
+<main id="start">
+  <p id="ile"><strong id="liczba"></strong> <span id="opis">Zbieram chmury</span></p>
+  <form id="wejscie">
+    <label for="link">Wklej link do profilu Steam, a burza porwie Twoje gry</label>
+    <div class="rzad">
+      <input id="link" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="steamcommunity.com/id/nazwa">
+      <button id="wciagnij" type="submit">Porwij bibliotekę</button>
+    </div>
+    <p id="komunikat" role="alert"></p>
+    <p id="prywatny" hidden>Otwórz <a href="https://steamcommunity.com/my/edit/settings" target="_blank" rel="noopener">ustawienia prywatności Steam</a>, ustaw „Szczegóły gry” na „Publiczne” i spróbuj ponownie.</p>
+  </form>
+  <button id="popularne" class="cichy" type="button" disabled>Albo wylosuj coś z popularnych</button>
+  <button id="losuj" type="button" disabled>Losuj grę</button>
+  <form id="filtry">
+    <label>Stan <select id="f-stan"></select></label>
+    <label>Rodzaj <select id="f-tag"></select></label>
+    <label>Tryb <select id="f-tryb"></select></label>
+    <label>Oceny graczy <select id="f-ocena"></select></label>
+  </form>
+  <button id="przywroc" class="cichy" type="button" hidden></button>
+  <p id="stopka">Strona fanowska, niezwiązana z Valve. Listy gier nie są nigdzie zapisywane.</p>
+</main>
+
+<div id="licznik" aria-hidden="true"></div>
+<p id="pomin">Kliknij, żeby pominąć</p>
+<div id="blysk"></div>
+
+<section id="wynik" hidden aria-live="polite">
+  <img id="w-tlo" alt="">
+  <div id="w-tresc">
+    <div id="w-okladka"></div>
+    <div id="w-info">
+      <img id="w-logo" alt="">
+      <h2 id="w-nazwa"></h2>
+      <p id="w-gatunki"></p>
+      <dl id="w-fakty"></dl>
+      <div id="w-akcje">
+        <a id="w-graj" class="glowny"></a>
+        <button id="w-dalej" type="button">Losuj jeszcze raz</button>
+      </div>
+      <div id="w-drobne">
+        <a id="w-sklep" target="_blank" rel="noopener">Strona w sklepie</a>
+        <button id="w-ukryj" type="button">Nie losuj jej więcej</button>
+        <button id="w-wroc" type="button">Wróć do burzy</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script src="burza.js"></script>
+<script src="dzwiek.js"></script>
+<script src="losowanie.js"></script>
+</body>
+</html>
