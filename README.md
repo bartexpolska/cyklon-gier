@@ -1,5 +1,7 @@
 # Cyklon gier
 
+## [Zagraj: cyklon-gier.vercel.app](https://cyklon-gier.vercel.app)
+
 Masz pełną bibliotekę na Steamie i nie wiesz, w co zagrać? Wklej link do swojego profilu, a burza porwie wszystkie Twoje gry i zostawi tylko jedną.
 
 ## Jak losować
@@ -12,7 +14,7 @@ Nie musisz się logować ani zakładać konta. Bez linku też możesz losować, 
 
 ## Co można ustawić
 
-- **Stan:** gry nigdy nieuruchomione, porzucone przed 2. godziną albo niegrane od roku
+- **Stan:** gry nigdy nieuruchomione albo porzucone przed 2. godziną
 - **Rodzaj:** na przykład akcja, budowanie czy bogata fabuła
 - **Tryb:** dla jednej osoby albo ze znajomymi
 - **Oceny graczy:** od 70% do 95% pozytywnych
