@@ -27,6 +27,8 @@ const TRYBY = {
   solo: [T.solo, (g) => g.solo],
   razem: [T.razem, (g) => g.razem],
 };
+const PYTANIA = ["tryb", "stan", "tag", "ocena", "tag", "tag"];
+const FINALISCI = 8;
 const OCENY = [0, 70, 80, 90, 95].map((o) => [o, o ? T.ocenaOd(o) : T.dowolne]);
 
 let gry = [];
@@ -36,6 +38,7 @@ let partia = 0;
 let ukryte = new Set(pamiec.czytaj("ukryte", []));
 let historia = [];
 let biezaca = null;
+let sciezka = [];
 let kolejka = [];
 let pracownicy = 0;
 let poOkladce = () => {};
@@ -219,7 +222,7 @@ function przygotujFiltry() {
 }
 
 function pasuje(g) {
-  if (ukryte.has(g.id)) return false;
+  if (ukryte.has(g.id) || !sciezka.every((k) => k.warunek(g))) return false;
   if (!profil) return true;
   const tag = $("f-tag").value;
   return STANY[$("f-stan").value][1](g)
@@ -228,9 +231,9 @@ function pasuje(g) {
     && g.ocena >= Number($("f-ocena").value);
 }
 
-function odswiezPule() {
+function odswiezPule(zWyrzutem = false) {
   pula = gry.filter(pasuje);
-  Burza.ustawPule(pasuje);
+  Burza.ustawPule(pasuje, zWyrzutem);
   ustawKolejke(pula);
   const n = pula.length;
   if (!n) pokazIle(0, T.pustaPula);
@@ -238,6 +241,7 @@ function odswiezPule() {
   const zajete = !n || document.body.dataset.stan === "ladowanie";
   $("losuj").disabled = zajete;
   $("popularne").disabled = zajete;
+  $("prowadz").disabled = zajete || n < 2;
   const pominiete = gry.filter((g) => ukryte.has(g.id)).length;
   $("przywroc").hidden = !pominiete;
   $("przywroc").textContent = T.przywroc(pominiete);
@@ -320,18 +324,109 @@ function pokazWynik(g) {
   Burza.zatrzymaj();
 }
 
-function wrocDoBurzy() {
+function wrocDoBurzy(zeSciezka = false) {
+  if (!zeSciezka) sciezka = [];
   $("wynik").hidden = true;
   document.body.dataset.stan = "gotowe";
   Burza.wznow();
   odswiezPule();
 }
 
+function losowyZ(lista) {
+  return lista[losowaLiczba(lista.length)];
+}
+
+function tagiDoWyboru() {
+  const uzyte = new Set([...T.tagiPomijane, ...sciezka.flatMap((k) => k.tagi)]);
+  const zliczone = new Map();
+  for (const g of pula) for (const t of g.tagi) if (!uzyte.has(t)) zliczone.set(t, (zliczone.get(t) ?? 0) + 1);
+  const dobre = [...zliczone]
+    .filter(([, ile]) => ile >= Math.max(2, pula.length * 0.06) && ile <= pula.length * 0.7)
+    .sort((a, b) => b[1] - a[1]).slice(0, 14).map(([t]) => t);
+  if (dobre.length < 2) return [];
+  const wspolne = (a, b) => pula.filter((g) => g.tagi.includes(a) && g.tagi.includes(b)).length;
+  const wybrane = [losowyZ(dobre.slice(0, 5))];
+  while (wybrane.length < 3 && wybrane.length < dobre.length) {
+    const [najlepszy] = dobre.filter((t) => !wybrane.includes(t))
+      .map((t) => [t, wybrane.reduce((suma, w) => suma + wspolne(t, w), 0) + Math.random() * pula.length * 0.1])
+      .sort((a, b) => a[1] - b[1]);
+    wybrane.push(najlepszy[0]);
+  }
+  return wybrane;
+}
+
+function ulozPytanie(typ) {
+  if (typ === "tag") {
+    const tagi = tagiDoWyboru();
+    const nr = sciezka.filter((k) => k.typ === "tag").length;
+    return { tytul: T.pytaniaTag[nr], tagi, opcje: tagi.map((t) => [t, (g) => g.tagi.includes(t)]) };
+  }
+  if (typ === "tryb") return { tytul: T.pytanieTryb, tagi: [], opcje: [[T.sam, (g) => g.solo], [T.zInnymi, (g) => g.razem]] };
+  if (typ === "stan") return { tytul: T.pytanieStan, tagi: [], opcje: [[T.nowosc, (g) => !g.minuty], [T.powrot, (g) => g.minuty > 0]] };
+  return { tytul: T.pytanieOcena, tagi: [], opcje: [[T.pewniak, (g) => g.ocena >= 85], [T.ryzyko, (g) => g.ocena > 0 && g.ocena < 85]] };
+}
+
+function nastepnePytanie() {
+  for (let nr = (sciezka.at(-1)?.nr ?? -1) + 1; nr < PYTANIA.length; nr++) {
+    const pytanie = { nr, typ: PYTANIA[nr], ...ulozPytanie(PYTANIA[nr]) };
+    pytanie.opcje = pytanie.opcje.map(([tekst, warunek]) => ({ tekst, warunek, ile: pula.filter(warunek).length })).filter((o) => o.ile);
+    if (pytanie.opcje.length > 1 && pytanie.opcje.some((o) => o.ile < pula.length)) return pytanie;
+  }
+  return null;
+}
+
+function przyciskOpcji({ tekst, warunek, ile }, wybierz) {
+  const b = document.createElement("button");
+  const licznik = document.createElement("small");
+  b.type = "button";
+  licznik.textContent = T.tyleGier(ile);
+  b.append(tekst, licznik);
+  b.onpointerenter = (e) => { if (e.pointerType === "mouse") Burza.podswietl(warunek); };
+  b.onfocus = () => { if (b.matches(":focus-visible")) Burza.podswietl(warunek); };
+  b.onpointerleave = b.onblur = () => Burza.podswietl(null);
+  b.onclick = (e) => { e.stopPropagation(); wybierz(warunek); };
+  return b;
+}
+
+function zadajPytanie() {
+  const pytanie = pula.length > FINALISCI ? nastepnePytanie() : null;
+  if (!pytanie) return losuj();
+  const { nr, typ, tagi } = pytanie;
+  const wybierz = (warunek) => {
+    sciezka.push({ nr, typ, tagi, warunek });
+    Burza.podswietl(null);
+    Burza.uderz(0.7);
+    Burza.napiecie(0.07 * sciezka.length);
+    odswiezPule(true);
+    zadajPytanie();
+  };
+  document.body.dataset.stan = "wybory";
+  $("p-tytul").textContent = pytanie.tytul;
+  $("p-ile").textContent = T.zostalo(pula.length);
+  $("p-opcje").replaceChildren(...pytanie.opcje.map((o) => przyciskOpcji(o, wybierz)));
+  $("p-obojetnie").onclick = (e) => { e.stopPropagation(); wybierz(() => true); };
+  $("p-opcje").firstChild.focus({ preventScroll: true, focusVisible: false });
+}
+
+function cofnijWybor() {
+  Burza.podswietl(null);
+  if (!sciezka.pop()) {
+    Burza.napiecie(0);
+    document.body.dataset.stan = "gotowe";
+    odswiezPule();
+    $("prowadz").focus({ preventScroll: true, focusVisible: false });
+    return;
+  }
+  Burza.napiecie(0.07 * sciezka.length);
+  odswiezPule();
+  zadajPytanie();
+}
+
 async function losuj() {
   if (["losowanie", "ladowanie"].includes(document.body.dataset.stan)) return;
-  if (document.body.dataset.stan === "wynik") wrocDoBurzy();
+  if (document.body.dataset.stan === "wynik") wrocDoBurzy(pula.length > 1);
   if (!pula.length) return;
-  const gra = pula[losowaLiczba(pula.length)];
+  const gra = losowyZ(pula);
   document.body.dataset.stan = "losowanie";
   if (!Burza.spokojnie) {
     Dzwiek.przygotuj();
@@ -365,6 +460,7 @@ async function pokazBiblioteke(lista, nowyProfil) {
   }
   const moja = ++partia;
   przerwijStart();
+  sciezka = [];
   pobierane.clear();
   kolejka = [];
   gry = lista.map((g, nr) => ({ ...g, nr, los: Math.random() }));
@@ -376,6 +472,7 @@ async function pokazBiblioteke(lista, nowyProfil) {
   $("nick").textContent = profil?.nick ?? "";
   $("losuj").disabled = true;
   $("popularne").disabled = true;
+  $("prowadz").disabled = true;
   Burza.przygotuj(gry, NAJWIECEJ_OKLADEK);
   if (profil) przygotujFiltry();
   await wczytajOkladki();
@@ -430,7 +527,7 @@ function pokazDzwiek() {
   $("dzwiek").setAttribute("aria-pressed", Dzwiek.wlaczony);
 }
 
-for (const id of ["losuj", "popularne", "w-dalej"]) {
+for (const id of ["losuj", "popularne", "w-dalej", "p-losuj"]) {
   $(id).onclick = (e) => { e.stopPropagation(); losuj(); };
 }
 $("wejscie").onsubmit = (e) => { e.preventDefault(); porwij($("link").value); };
@@ -440,7 +537,9 @@ $("zmien").onclick = () => {
   $("link").value = "";
   pokazPopularne();
 };
-$("w-wroc").onclick = wrocDoBurzy;
+$("prowadz").onclick = () => { Dzwiek.przygotuj(); zadajPytanie(); };
+$("p-wstecz").onclick = cofnijWybor;
+$("w-wroc").onclick = () => wrocDoBurzy();
 $("w-ukryj").onclick = () => {
   ukryte.add(biezaca.id);
   pamiec.zapisz("ukryte", [...ukryte]);
@@ -453,13 +552,15 @@ $("przywroc").onclick = () => {
 };
 $("dzwiek").onclick = () => { Dzwiek.przelacz(); pokazDzwiek(); };
 $("filtry").onsubmit = (e) => e.preventDefault();
-$("filtry").onchange = odswiezPule;
+$("filtry").onchange = () => odswiezPule();
 
 addEventListener("click", () => { if (document.body.dataset.stan === "losowanie") Burza.zakoncz(); });
 addEventListener("keydown", (e) => {
   const s = document.body.dataset.stan;
   if (e.key === "Escape" && s === "wynik") wrocDoBurzy();
   if (e.key === "Escape" && s === "losowanie") Burza.zakoncz();
+  if (e.key === "Escape" && s === "wybory") cofnijWybor();
+  if (s === "wybory") return;
   if (e.code === "Space" && !e.target.closest?.("button, select, a, input")) {
     e.preventDefault();
     if (s === "losowanie") Burza.zakoncz();

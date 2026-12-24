@@ -239,7 +239,7 @@ const Burza = (() => {
       gra, pole: -1, gotowa: false, pelna: false, ostrosc: 0, wPuli: true, p: 0, h: Math.random(), celH: 0.5,
       kat: Math.random() * 6.283, tempo: 0.8 + Math.random() * 0.4,
       rozrzut: (Math.random() - 0.35) * 1.1, przechyl: (Math.random() - 0.5) * 0.7,
-      faza: Math.random() * 6.283, odrzut: null, final: 0, hd: -1,
+      faza: Math.random() * 6.283, odrzut: null, final: 0, hd: -1, celW: 0, wyr: 0,
     }));
     poNumerze = karty.slice();
     for (let i = karty.length - 1; i > 0; i--) {
@@ -290,10 +290,17 @@ const Burza = (() => {
     gk.generateMipmap(gk.TEXTURE_2D);
   }
 
-  function ustawPule(warunek) {
+  function podswietl(warunek) {
+    for (const k of karty) k.celW = !warunek || !k.wPuli ? 0 : warunek(k.gra) ? 1 : -1;
+  }
+
+  function ustawPule(warunek, zWyrzutem = false) {
     const pula = [];
     for (const k of karty) {
+      const byla = k.wPuli;
       k.wPuli = warunek(k.gra);
+      if (zWyrzutem && !spokojnie && byla && !k.wPuli && k.gotowa) wyrzuc(k);
+      else if (k.wPuli && k.odrzut) Object.assign(k, { odrzut: null, p: 0 });
       if (k.wPuli) pula.push(k);
     }
     pula.forEach((k, i) => { k.celH = Math.pow((i + 0.5) / pula.length, 0.62); });
@@ -340,6 +347,7 @@ const Burza = (() => {
     const reszta = wybrane.filter((k) => k !== karta).sort(() => Math.random() - 0.5);
     const finalisci = [karta, ...reszta.slice(0, 7)];
     chronione = new Set(finalisci);
+    const startowy = reszta.length > 7 ? 0 : 3;
     return {
       finalisci: finalisci.map((k) => k.gra),
       start() {
@@ -348,8 +356,8 @@ const Burza = (() => {
           const kolejnosc = finalisci.slice().sort(() => Math.random() - 0.5);
           kolejnosc.forEach((k, i) => { k.pozycja = i / kolejnosc.length; });
           losowanie = {
-            t: 0, n: wybrane.length, zywe: wybrane.length, reszta: reszta.slice(7), finalisci, karta,
-            etapy: [1.3, 2.4, 3.4, 4.4], ciecia: [[5.9, 4], [6.9, 2], [7.8, 1]], obrot: 0, koniec, naLicznik,
+            t: startowy, n: wybrane.length, zywe: wybrane.length, reszta: reszta.slice(7), finalisci, karta,
+            etapy: [1.3, 2.4, 3.4, 4.4].filter((e) => e > startowy), ciecia: [[5.9, 4], [6.9, 2], [7.8, 1]], obrot: 0, koniec, naLicznik,
           };
           naLicznik(wybrane.length);
         });
@@ -469,13 +477,14 @@ const Burza = (() => {
 
     let n = 0;
     for (const k of karty) {
-      const celP = k.gotowa && k.wPuli ? 1 : 0;
+      const celP = k.gotowa && (k.wPuli || k.odrzut) ? 1 : 0;
+      k.wyr += (k.celW - k.wyr) * (1 - Math.exp(-dt * 7));
       k.p += (celP - k.p) * (1 - Math.exp(-dt * (celP ? 2.4 : 5)));
       k.h += (k.celH - k.h) * (1 - Math.exp(-dt * 1.6));
       k.kat += dt * ruch * k.tempo * (0.16 + 0.34 * (1 - k.h)) * (1 + stan.moc * 6.5);
       if (k.pelna && k.ostrosc < 1) k.ostrosc = Math.min(1, k.ostrosc + dt / OSTRZENIE);
       if (k.p < 0.01) continue;
-      let x, y, z, rx, ry, rz, s = k.p * stan.skala, jas = 0;
+      let x, y, z, rx, ry, rz, s = k.p * stan.skala * (1 + (k.wyr > 0 ? 0.3 : 0.6) * k.wyr), jas = Math.max(0, k.wyr) * 0.55;
       if (k.odrzut) {
         const o = k.odrzut;
         o.vy -= 11 * dt;
@@ -538,7 +547,8 @@ const Burza = (() => {
   rozmiar();
 
   return {
-    przygotuj, rozwiej, wgraj, wgrajPodglad, wgrajDuza, duzaGotowa, ustawPule, losuj, zakoncz, wznow, spokojnie,
+    przygotuj, rozwiej, wgraj, wgrajPodglad, wgrajDuza, duzaGotowa, ustawPule, podswietl, uderz, losuj, zakoncz, wznow, spokojnie,
+    napiecie(moc) { stan.celMocy = moc; },
     zatrzymaj() { pauza = true; Dzwiek.sila(0); },
     czyGotowa: (nr) => poNumerze[nr].gotowa,
     czyPelna: (nr) => poNumerze[nr].pelna,

@@ -35,6 +35,7 @@
   </form>
   <button id="popularne" class="cichy" type="button" disabled data-t="popularne">Albo wylosuj coś z popularnych</button>
   <button id="losuj" type="button" disabled data-t="losuj">Losuj grę</button>
+  <button id="prowadz" type="button" disabled data-t="prowadz">Poprowadź burzę</button>
   <form id="filtry">
     <label><span data-t="fStan">Stan</span> <select id="f-stan"></select></label>
     <label><span data-t="fRodzaj">Rodzaj</span> <select id="f-tag"></select></label>
@@ -44,6 +45,17 @@
   <button id="przywroc" class="cichy" type="button" hidden></button>
   <p id="stopka" data-t="stopka">Strona fanowska, niezwiązana z Valve. Listy gier nie są nigdzie zapisywane.</p>
 </main>
+
+<section id="wybory">
+  <p id="p-ile"></p>
+  <h2 id="p-tytul" aria-live="polite"></h2>
+  <div id="p-opcje"></div>
+  <div id="p-drobne">
+    <button id="p-wstecz" class="cichy" type="button" data-t="wstecz">Wstecz</button>
+    <button id="p-obojetnie" class="cichy" type="button" data-t="obojetnie">Wszystko jedno</button>
+    <button id="p-losuj" class="cichy" type="button" data-t="losujTeraz">Losuj już teraz</button>
+  </div>
+</section>
 
 <div id="licznik" aria-hidden="true"></div>
 <p id="pomin" data-t="pomin">Kliknij, żeby pominąć</p>
