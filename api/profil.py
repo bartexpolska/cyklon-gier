@@ -20,10 +20,10 @@ WERSJE_TESTOWE = re.compile(
 
 
 class Blad(Exception):
-    def __init__(self, kod, tekst, prywatny=False):
-        super().__init__(tekst)
+    def __init__(self, kod, nazwa, prywatny=False):
+        super().__init__(nazwa)
         self.kod = kod
-        self.tekst = tekst
+        self.nazwa = nazwa
         self.prywatny = prywatny
 
 
@@ -33,25 +33,25 @@ def pilnuj_limitu(adres_ip):
         ostatnie.pop(ip, None)
     czasy = [t for t in ostatnie.get(adres_ip, []) if teraz - t <= OKNO]
     if len(czasy) >= LIMIT:
-        raise Blad(429, "Za dużo prób naraz. Odczekaj minutę i spróbuj ponownie.")
+        raise Blad(429, "limit")
     ostatnie[adres_ip] = [*czasy, teraz]
 
 
 def zapytaj(metoda, **parametry):
     klucz = os.environ.get("STEAM_KLUCZ", "").strip()
     if not klucz:
-        raise Blad(503, "Ta strona nie ma jeszcze ustawionego klucza Steam API.")
+        raise Blad(503, "brak_klucza")
     try:
         with urlopen(f"{API}/{metoda}/?{urlencode({'key': klucz, **parametry})}", timeout=15) as odp:
             return json.load(odp).get("response", {})
     except HTTPError as e:
         if e.code == 429:
-            raise Blad(429, "Za dużo osób naraz pyta Steam. Spróbuj za kilka minut.") from None
+            raise Blad(429, "steam_limit") from None
         if e.code in (401, 403):
-            raise Blad(502, "Steam odrzucił klucz tej strony.") from None
-        raise Blad(502, "Steam teraz nie odpowiada. Spróbuj za chwilę.") from None
+            raise Blad(502, "zly_klucz") from None
+        raise Blad(502, "steam_milczy") from None
     except (URLError, TimeoutError, ValueError):
-        raise Blad(502, "Steam teraz nie odpowiada. Spróbuj za chwilę.") from None
+        raise Blad(502, "steam_milczy") from None
 
 
 def znajdz_steamid(link):
@@ -61,30 +61,30 @@ def znajdz_steamid(link):
         return numer[1]
     nazwa = re.search(r"steamcommunity\.com/id/([A-Za-z0-9_-]{2,32})", link) or re.fullmatch(r"([A-Za-z0-9_-]{2,32})", link)
     if not nazwa:
-        raise Blad(400, "To nie wygląda na link do profilu. Powinien zaczynać się od steamcommunity.com/id/ albo steamcommunity.com/profiles/.")
+        raise Blad(400, "zly_link")
     wynik = zapytaj("ISteamUser/ResolveVanityURL/v1", vanityurl=nazwa[1])
     if wynik.get("success") != 1:
-        raise Blad(404, "Steam nie zna takiego profilu. Sprawdź, czy link jest cały.")
+        raise Blad(404, "nieznany")
     return wynik["steamid"]
 
 
 def biblioteka(steamid):
     gracze = zapytaj("ISteamUser/GetPlayerSummaries/v2", steamids=steamid).get("players", [])
     if not gracze:
-        raise Blad(404, "Steam nie zna takiego profilu. Sprawdź, czy link jest cały.")
+        raise Blad(404, "nieznany")
     odpowiedz = zapytaj(
         "IPlayerService/GetOwnedGames/v1",
         steamid=steamid, include_appinfo=1, include_played_free_games=1, skip_unvetted_apps=0,
     )
     if "games" not in odpowiedz:
-        raise Blad(403, "Ten profil ukrywa listę gier.", prywatny=True)
+        raise Blad(403, "prywatny", prywatny=True)
     return {
         "steamid": steamid,
         "nick": gracze[0].get("personaname", "Profil Steam"),
         "gry": [
             {
                 "id": g["appid"],
-                "nazwa": g.get("name") or f"Gra {g['appid']}",
+                "nazwa": g.get("name", ""),
                 "minuty": g.get("playtime_forever", 0),
                 "ostatnio": g.get("rtime_last_played", 0),
             }
@@ -100,14 +100,14 @@ class handler(BaseHTTPRequestHandler):
             pilnuj_limitu(self.headers.get("x-vercel-forwarded-for") or self.client_address[0])
             rozmiar = int(self.headers.get("Content-Length") or 0)
             if not 0 < rozmiar <= 1000:
-                raise Blad(400, "Wklej link do profilu Steam.")
+                raise Blad(400, "brak_linku")
             try:
                 link = json.loads(self.rfile.read(rozmiar))["link"]
             except (ValueError, KeyError, TypeError):
-                raise Blad(400, "Wklej link do profilu Steam.") from None
+                raise Blad(400, "brak_linku") from None
             self.wyslij(200, biblioteka(znajdz_steamid(str(link))))
         except Blad as b:
-            self.wyslij(b.kod, {"blad": b.tekst, "prywatny": b.prywatny})
+            self.wyslij(b.kod, {"blad": b.nazwa, "prywatny": b.prywatny})
 
     def wyslij(self, kod, tresc):
         dane = json.dumps(tresc, ensure_ascii=False).encode("utf-8")
